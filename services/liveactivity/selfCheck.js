@@ -18,12 +18,16 @@
  * REPORT_MS (~weekly) regardless of whether anything broke — so a server that
  * has gone completely silent (not just "broken but still ticking") is itself
  * noticeable, as the absence of an expected email rather than nothing at all.
+ *
+ * The saved timetable is watched on the same tick, by its own rules: see
+ * services/gtfs/timetableAlerts.js.
  */
 
 const fs      = require('fs');
 const path    = require('path');
 const metrics = require('./metrics');
 const email   = require('../alerts/email');
+const timetable = require('../gtfs/timetableAlerts');
 
 const CHECK_MS   = 15 * 60 * 1000;      // how often to look
 const COOLDOWN_MS = 6 * 60 * 60 * 1000; // re-notify at most this often while still bad
@@ -52,6 +56,10 @@ let reportBaseline = null;
 
 // key -> { bad: boolean, lastNotifiedAt: number|null }
 const ruleState = new Map();
+
+// The timetable rules' state: read from disk once, then kept here too, so a
+// disk that cannot be written does not turn into the same email every tick.
+let timetableState = null;
 
 function readState() {
     try {
@@ -160,10 +168,15 @@ async function maybeSendReport(curr) {
 
     const tableRows = REPORT_ROWS.map(([k, label]) => [label, delta[k] || 0]);
     const reasonLines = Object.entries(reasonDelta).filter(([, c]) => c > 0).map(([r, c]) => `${r}: ${c}`);
-    const hadFailures = (delta.push_to_start_failed || 0) > 0 || reasonLines.length > 0;
+    const pushFailures = (delta.push_to_start_failed || 0) > 0 || reasonLines.length > 0;
+    const tt = timetable.summary();
+    if (tt) tableRows.push(...tt.rows);
+    const hadFailures = pushFailures || !!(tt && tt.bad);
 
     const lines = [`Обхваща периода ${sinceLabel}.`];
-    lines.push(hadFailures ? 'Има грешки през периода — виж таблицата и APNs причините по-долу.' : 'Всичко изглежда наред.');
+    if (pushFailures) lines.push('Има грешки през периода — виж таблицата и APNs причините по-долу.');
+    if (tt && tt.bad) lines.push('Има проблем с разписанието — виж последните редове на таблицата.');
+    if (!hadFailures) lines.push('Всичко изглежда наред.');
     if (reasonLines.length) lines.push(`APNs грешки: ${reasonLines.join(', ')}.`);
 
     const res = await email.send({
@@ -229,12 +242,28 @@ async function run() {
     }
 }
 
+async function checkTimetable() {
+    try {
+        if (!timetableState) timetableState = readState().timetable || {};
+        if (await timetable.check(timetableState)) {
+            writeState({ ...readState(), timetable: timetableState });
+        }
+    } catch (err) {
+        console.error('[selfcheck] timetable check failed:', err.message);
+    }
+}
+
+async function tick() {
+    await checkTimetable();
+    await run();
+}
+
 function start() {
     if (timer) return;
     if (!email.isConfigured()) {
         console.warn('[selfcheck] started but ALERT_EMAIL_* is not set — checks will run, nothing will be emailed');
     }
-    timer = setInterval(run, CHECK_MS);
+    timer = setInterval(tick, CHECK_MS);
     if (timer.unref) timer.unref();
     console.log(`[selfcheck] self-monitoring started (every ${windowMin} min)`);
 }
@@ -244,10 +273,11 @@ function stop() {
     timer = null;
     prevSnapshot = null;
     reportBaseline = null;
+    timetableState = null;
     ruleState.clear();
 }
 
 module.exports = {
-    start, stop, run, evaluate, diffCounters, diffReasons, maybeSendReport,
+    start, stop, run, checkTimetable, evaluate, diffCounters, diffReasons, maybeSendReport,
     CHECK_MS, COOLDOWN_MS, REPORT_MS,
 };
