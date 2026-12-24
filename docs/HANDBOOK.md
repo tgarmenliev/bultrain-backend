@@ -649,6 +649,14 @@ geometry, the article/auth logic. They run against throwaway databases via
 
 - **Backups:** `scripts/backup.sh` (daily via systemd timer) gzips the DB and
   rotates old copies. Set `BULTRAIN_BACKUP_REMOTE` to push them off the box.
+- **Timetable alerts** (`services/gtfs/timetableAlerts.js`, needs `SELF_MONITOR=on` and
+  `ALERT_EMAIL_*`): the self-check emails, within 15 minutes, when the daily refresh fails,
+  when none has succeeded for 36 hours (the timer is off), or when the saved timetable covers
+  fewer than 20 more days. A day counts as covered with at least a quarter of the busiest
+  day's trips. One email per problem, a reminder every 7 days while it lasts, one when it is
+  over (coverage: from 22 days, so it does not flip daily). The refresh leaves its result in
+  `data/gtfs-refresh-status.json`. `node services/gtfs/timetableAlerts.js` prints the current
+  state and sends nothing.
 - **Migrations:** forward-only `.sql` files in `database/migrations/`, each in a
   transaction, recorded in `schema_version`. Additive and idempotent-friendly.
 - **Logs:** `pm2 logs bultrain`; subsystem lines are prefixed (`[rt]`, `[la]`).
