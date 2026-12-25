@@ -123,7 +123,7 @@ is additive.
 
 NAP publishes **two separate** GTFS-Realtime feeds with different coverage:
 **TripUpdates** (delays + per-stop times, ~40 trains) and **VehiclePositions**
-(GPS, ~60 trains). A single poller (`services/realtime/poller.js`, behind
+(positions, ~60 trains). A single poller (`services/realtime/poller.js`, behind
 `REALTIME=on`) keeps an in-memory cache — it never writes to SQLite. It **adapts to the
 source's rhythm** (measured 2026-10-12: positions are published every 5 s — a week earlier
 every 30–60 s — delays every 30 s): positions are asked every 10 s (`RT_VEHICLE_MIN_MS`),
@@ -147,14 +147,14 @@ feeds. It returns `progressSource` to say what kind of data you got:
 | `progressSource` | meaning |
 |---|---|
 | `"feed"` | full data: real delay + predicted per-stop times |
-| `"position"` | GPS only — progress derived from geometry, **delay unknown** |
+| `"position"` | position only — progress derived from geometry, **delay unknown**; the train follows the plain timetable, nothing confirms it |
 | `null` | running but no usable progress; show the map dot only |
 
 404 means the train is in neither feed (not running / feed stale) → fall back to
 the static timetable. Key rule for clients: `delayMinutes` is **nullable** and a
 missing delay is *unknown*, never `0` — do not render it as "on time". For a
-position-only train, progress and next stop are computed honestly from the live
-GPS projected onto the route geometry (never from assuming on-time), and only
+position-only train, progress and next stop come from the published
+position projected onto the route geometry, which for such a train is the timetable itself, and only
 scheduled times are shown, labelled as such.
 
 Other endpoints (same auth): `/api/realtime/vehicle/:trainNo`,
@@ -164,18 +164,23 @@ Other endpoints (same auth): `/api/realtime/vehicle/:trainNo`,
 
 **`GET /api/realtime/vehicles`** is self-sufficient for drawing and colouring the
 map, so a refresh needs one request, not one per train. Every entry is a
-*measured* VehiclePositions fix — nothing is interpolated or projected from
-TripUpdates — and the response is
+VehiclePositions entity passed through (see *Positions are estimates* below), and the response is
 `{count, feedTimestamp, vehicles:[{trainNumber, lat, lon, bearing, positionTimestamp,
 stopStatus, delayMinutes, hasLiveDelay, progressSource, trainType, originStationId,
-destinationStationId, nextStationId, serviceDate}]}`. All new fields are additive and
+destinationStationId, nextStationId, serviceDate, positionSource}]}`. All new fields are additive and
 nullable.
 
+- **Positions are estimates.** `positionSource` is `"estimated"` on every position (`/vehicles`,
+  `/vehicle/:no`, `position` in `/train/:no`, and once for the whole `/api/network/radar`).
+  Checked 2026-12-25 on 43 feed samples: moving trains sat a median 3 m from a constant-speed run
+  between two stops by timetable + delay, and jumped 2–3 km in 5 s when the delay changed. Clients
+  must label the map as approximate and never say "GPS" or "real-time position". A train with
+  `hasLiveDelay: false` follows the plain timetable: show it faded, as not confirmed.
 - `positionTimestamp` / `stopStatus` are the feed's own `VehiclePosition.timestamp`
   and `current_status`, or `null` when the entity has none — never the poll time
   or the feed header time. **Caveat:** NAP stamps every entity with the feed's
-  generation time, so the per-vehicle timestamp equals the feed time and does not
-  by itself prove a fix is fresh; a stationary train is told apart by
+  generation time, so the per-vehicle timestamp equals the feed time and is not
+  a moment of measurement; a stationary train is told apart by
   `stopStatus: "STOPPED_AT"`.
 - `delayMinutes` / `hasLiveDelay` / `progressSource` come from the same
   `summarize()` as `/train/:no`, for the vehicle's *own* run (a TripUpdate of
@@ -194,7 +199,7 @@ nullable.
   (`null` before it has left its origin) — the same `passed`/`callingPoint` that drive
   `stops` and `nextStationId`, in both `/vehicles` and `/train/:no`.
 - `stoppedAtStationId` is the station of the feed's `stop_id`, only while
-  `stopStatus` is `STOPPED_AT` (the fix measured a median 13 m from it); `null` in
+  `stopStatus` is `STOPPED_AT` (the position sat a median 13 m from it); `null` in
   transit. (With IN_TRANSIT_TO the feed's stop is where it is heading, not exposed.)
 
 **`GET /api/route-shape/:trainNo?date=YYYY-MM-DD`** returns the track geometry
@@ -244,7 +249,7 @@ until the first build.
 `/api/network` → `{generatedAt, realtime:{available, feedUpdatedAt, positionsUpdatedAt},
 summary:{running, withRealtime, onTimePercent, avgDelayMin, maxDelay}, boards:{sofia,plovdiv:{name,
 trains,fetchedAt}}}`. `/api/network/radar` → `{generatedAt, realtime, count, trains:[{type, trainNum,
-from, to, fromId, toId, delayMin, progress, lat, lon}]}`.
+from, to, fromId, toId, delayMin, progress, lat, lon}]}`, plus `positionSource: "estimated"` beside `count`.
 
 Honesty rules (pinned by `test/network.test.js`): `realtime.available` is false when
 the trip feed is stale, and then `onTimePercent`, `avgDelayMin`, `maxDelay` are `null`
@@ -253,8 +258,8 @@ TripUpdate delay; "on time" = under 5 min late; early arrivals count as 0 in the
 average; `maxDelay` is `null` when nobody is late; `running` is the saved schedule's
 answer (first departure → last arrival, overnight runs included, replacement buses
 excluded) plus trains the realtime feeds themselves put on the road; `lat`/`lon` are
-measured fixes (`null` without one), `progress` is the measured position along the
-route (`null` if it cannot be placed, never schedule-projected), `delayMin` is `null`
+the positions NAP publishes (estimates; `null` without one), `progress` is that position along the
+route (`null` if it cannot be placed), `delayMin` is `null`
 when unknown. Each board train has `hasLiveDelay` — true only when the realtime feed
 has a delay for it at that station; otherwise the time is the schedule's and nothing
 is claimed about punctuality. A row the feed says is cancelled (trip CANCELED, or every

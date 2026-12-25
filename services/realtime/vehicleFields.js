@@ -14,12 +14,19 @@ const B = require('gtfs-realtime-bindings');
 
 const STOP_STATUS = B.transit_realtime.VehiclePosition.VehicleStopStatus;
 
+// What a published position IS. NAP's VehiclePositions are not GPS readings: checked on
+// 2026-12-25, every moving train sat within metres of the point a constant-speed run between two
+// stops gives from the timetable plus the reported delay, and jumped kilometres when its delay
+// changed. A train with no TripUpdate simply follows the timetable. Clients label the map from
+// this field; change it here if NAP starts publishing measured positions.
+const POSITION_SOURCE = 'estimated';
+
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 /**
  * @returns {{positionTimestamp:number|null, stopStatus:string|null}}
- *   positionTimestamp — epoch ms of THIS vehicle's fix, exactly as the feed
- *   stamped it; null when the entity carries none. Never the poll time and never
+ *   positionTimestamp — epoch ms of THIS vehicle's position, exactly as the feed
+ *   stamped it (NAP stamps its generation time, not a moment of measurement); null when the entity carries none. Never the poll time and never
  *   the feed header time.
  */
 function fromEntity(v) {
@@ -37,4 +44,4 @@ function fromEntity(v) {
     return { positionTimestamp, stopStatus };
 }
 
-module.exports = { fromEntity };
+module.exports = { fromEntity, POSITION_SOURCE };

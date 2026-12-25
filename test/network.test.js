@@ -150,12 +150,13 @@ test('compute: a train with no realtime keeps null — not 0, no position, no pr
     assert.strictEqual(t.to, 'Бургас');
 });
 
-test('compute: radar carries the measured position and progress along the route', () => {
+test('compute: radar carries the published position and progress along the route', () => {
     const t = snapshot.compute(NOW, deps()).radar.trains.find(x => x.trainNum === '8627');
     assert.deepStrictEqual(
         { type: t.type, delayMin: t.delayMin, lat: t.lat, lon: t.lon },
         { type: 'БВ', delayMin: 38, lat: 42, lon: 23.5 });
     assert.ok(Math.abs(t.progress - 0.5) < 0.01, `progress ${t.progress}`);
+    assert.strictEqual(snapshot.compute(NOW, deps()).radar.positionSource, 'estimated');
 });
 
 test('compute: no usable realtime ⇒ available:false and every delay figure null', () => {
