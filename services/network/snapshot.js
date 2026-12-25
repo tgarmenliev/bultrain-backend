@@ -16,7 +16,8 @@
  * Honesty rules (the same ones the apps follow):
  *   - delay figures come only from trains that have a TripUpdate; they are null
  *     when the feed is stale or no train has one — never estimated, never 0
- *   - a position is a measured fix, never projected from the schedule
+ *   - a position is the one NAP publishes, passed through; NAP computes it from the timetable
+ *     and the delay, so the answer says positionSource 'estimated'
  *   - "running" is the schedule's answer, widened only by trains the realtime
  *     feeds themselves say are on the road
  */
@@ -28,6 +29,7 @@ const cache      = require('../realtime/cache');
 const tripMeta   = require('../realtime/tripMeta');
 const geometryOf = require('../gtfs/tripGeometry');
 const { summarize, progressOf } = require('../realtime/trainStatus');
+const { POSITION_SOURCE } = require('../realtime/vehicleFields');
 const schedule   = require('./schedule');
 const boards     = require('./boards');
 
@@ -83,7 +85,7 @@ function compute(nowMs, deps) {
         return entries.get(num);
     };
     for (const [num, info] of running) entry(num).sched = info;
-    for (const [num, v] of d.vehicles) entry(num).v = v;                   // a live fix: it IS running
+    for (const [num, v] of d.vehicles) entry(num).v = v;                   // the feed has it on the road
     for (const [num, rt] of d.trains) if (!entries.has(num) && midRoute(rt, nowSec)) entry(num);
 
     // ── one object per train ────────────────────────────────────────────────
@@ -151,7 +153,7 @@ function compute(nowMs, deps) {
 
     return {
         network: { generatedAt, realtime, summary, boards: d.boards(nowMs) },
-        radar: { generatedAt, realtime, count: radar.length, trains: radar },
+        radar: { generatedAt, realtime, positionSource: POSITION_SOURCE, count: radar.length, trains: radar },
     };
 }
 

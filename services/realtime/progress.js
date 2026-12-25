@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * progress.js — derive journey progress from a live GPS position and the trip's
+ * progress.js — derive journey progress from a published position and the trip's
  * static geometry, for trains NAP publishes a VehiclePosition but no TripUpdate
  * for. It answers only what the position honestly supports: how far along the
  * route the train is, which stop is next, and which are behind. It invents no

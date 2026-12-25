@@ -5,7 +5,7 @@
 # BulTrain Backend
 
 **Live trains for Bulgaria.**
-The API behind the BulTrain iOS and Android apps: timetables, live delays and positions, and journey tracking that follows you through every transfer.
+The API behind the BulTrain iOS and Android apps: timetables, live delays, approximate train positions, and journey tracking that follows you through every transfer.
 
 [![CI](https://github.com/tgarmenliev/bultrain-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/tgarmenliev/bultrain-backend/actions/workflows/ci.yml)
 ![Node](https://img.shields.io/badge/node-24-339933?logo=node.js&logoColor=white)
@@ -23,10 +23,10 @@ The API behind the BulTrain iOS and Android apps: timetables, live delays and po
 | Capability | What you get |
 |---|---|
 | 🚆 **Timetables & journey search** | Built from Bulgaria's national GTFS feed, by date. Finds routes with transfers across every operator: БДЖ and, from December 2026, Ивкони Експрес. |
-| 📡 **Live delays & positions** | Follows the national GTFS-Realtime feed every few seconds. Says plainly when there is no live data instead of guessing. |
+| 📡 **Live delays** | Follows the national GTFS-Realtime feed every few seconds. Says plainly when there is no live data instead of guessing. |
 | 📱 **Journey tracking** | iOS Live Activities and Android live notifications, started by the server at the right moment and carried across transfers. |
 | 🔔 **Smart alerts** | A delay alert when it matters, and a separate warning when a delay puts a **connection** at risk, in Bulgarian and English. |
-| 🗺️ **Live map** | Every moving train with its position, delay, type, origin, destination and operator. |
+| 🗺️ **Live map** | Every moving train with its approximate position (computed by the national feed from timetable and delay, not GPS), delay, type, origin, destination and operator. |
 | 🛠️ **Admin panel** | React dashboard for schedule health, realtime coverage per operator, notifications, a distance calculator and an author portal for travel articles. |
 
 ## How it works
@@ -78,7 +78,7 @@ All `/api` routes are for the apps and need an `X-Bultrain-Api-Key`. `/health` i
 |---|---|
 | `/api/schedule` | Journey search between two stations on a date |
 | `/api/train-info` | One train: stops, times, category and operator |
-| `/api/realtime` | Live delay and position per train, and the live map |
+| `/api/realtime` | Live delay and approximate position per train, and the live map |
 | `/api/route-shape` | Track geometry for the per-train map |
 | `/api/live-activity` | Journey tracking: device registration, arming, Live Activity tokens |
 | `/api/stations` · `/api/network` | Station list and a public snapshot of the running network |

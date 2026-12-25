@@ -10,6 +10,7 @@
  */
 
 const progress = require('./progress');
+const { POSITION_SOURCE } = require('./vehicleFields');
 
 // Unix epoch (seconds) → HH:MM in Europe/Sofia.
 function hhmm(epochSec) {
@@ -48,8 +49,8 @@ function fromFeed(rt, nowSec, calling = null, v = null) {
 
     // Where the train IS, when the vehicle feed says so — the stop it stands at or is heading
     // to, as an index into this trip — and only for the SAME run (an overnight run of the same
-    // number may still be on the road). The feed's predicted times are often stale; a position
-    // is a measurement, so it outranks them wherever it speaks.
+    // number may still be on the road). The feed's predicted times are often stale, so the
+    // position outranks them wherever it speaks — though it is NAP's estimate, not a measurement.
     let at = -1;
     if (v && v.stopStationId != null && (!v.tripId || !rt.tripId || v.tripId === rt.tripId)) {
         at = named.findIndex(s => s.stationId === v.stopStationId);
@@ -132,7 +133,7 @@ function indexOf(geo) {
     return idx;
 }
 
-// Where a measured position sits on the trip's own route, or null when the
+// Where a published position sits on the trip's own route, or null when the
 // geometry is unusable or the position doesn't match the route.
 function locateOnRoute(v, geo) {
     const idx = indexOf(geo);
@@ -142,16 +143,17 @@ function locateOnRoute(v, geo) {
     return loc;
 }
 
-// 0..1 along the route for a measured position, null when it cannot be placed.
+// 0..1 along the route for a published position, null when it cannot be placed.
 function progressOf(v, geo) {
     if (!v || !geo) return null;
     const loc = locateOnRoute(v, geo);
     return loc ? Number(loc.progress.toFixed(4)) : null;
 }
 
-// Stops + progress from a GPS position projected onto the trip's static
-// geometry. Honest by construction: it reports where the train IS and which
-// stop is ahead, and NO delay or predicted time (we have neither). Returns null
+// Stops + progress from a published position projected onto the trip's static
+// geometry. It reports where NAP places the train (for a train with no TripUpdate,
+// simply where the timetable does — see POSITION_SOURCE) and which stop is ahead,
+// and NO delay or predicted time (we have neither). Returns null
 // when the geometry is unusable or the position doesn't match the route.
 function fromPosition(v, geo) {
     const loc = locateOnRoute(v, geo);
@@ -207,8 +209,8 @@ function summarize({ rt, v, geo, nowSec, calling = null }) {
     };
 }
 
-// The vehicle as sent to clients: where, when it was measured, and whether it is
-// at a stop. Both timestamp and status are null when the feed did not say.
+// The vehicle as sent to clients: where, the feed's time for it, whether it is at a
+// stop, and that the position is an estimate. Both timestamp and status are null when the feed did not say.
 // lat/lon/bearing are passed through exactly as before — shipped apps read them.
 const positionOf = (v) => ({
     lat: v.lat, lon: v.lon, bearing: v.bearing,
@@ -217,6 +219,7 @@ const positionOf = (v) => ({
     // Which station a STOPPED_AT train stands at; null in transit or when the feed's
     // stop is not one of ours.
     stoppedAtStationId: v.stopStatus === 'STOPPED_AT' ? (v.stopStationId ?? null) : null,
+    positionSource: POSITION_SOURCE,
 });
 
 module.exports = { hhmm, toMin, summarize, fromFeed, fromPosition, progressOf, positionOf, callingPointOf, MAX_OFFSET_M };

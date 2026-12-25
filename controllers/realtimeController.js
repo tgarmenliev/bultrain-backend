@@ -41,11 +41,11 @@ function buildTrainStatus({ num, rt, v, geo, calling = null, now = new Date() })
  * GET /api/realtime/train/:trainNo
  * Live status for a running train, merged from the two realtime feeds.
  *
- * NAP publishes TripUpdates (delay + per-stop times) and VehiclePositions (GPS)
+ * NAP publishes TripUpdates (delay + per-stop times) and VehiclePositions
  * as SEPARATE feeds with different coverage — there are consistently more trains
  * with a position than with a TripUpdate. So a train can be visibly running (we
  * have its position) yet have no delay data. Instead of 404ing, we report it as
- * running: for these we derive stops and progress from the GPS position against
+ * running: for these we derive stops and progress from the position against
  * the trip's static geometry (progressSource:'position'), inventing no delay or
  * predicted time. A train WITH a TripUpdate keeps the feed's own data
  * (progressSource:'feed'). 404 only when it's in neither feed.
@@ -76,7 +76,7 @@ exports._buildVehicleEntry = buildVehicleEntry;
 
 /**
  * GET /api/realtime/vehicle/:trainNo
- * Live GPS position + bearing of a running train.
+ * Published position + bearing of a running train (an estimate: see positionSource).
  */
 exports.getVehicle = (req, res) => {
     const num = req.params.trainNo;
@@ -124,8 +124,9 @@ function buildVehicleEntry(num, v, nowMs) {
 
 /**
  * GET /api/realtime/vehicles
- * Every running train's MEASURED position — for the map / "radar". Every entry
- * is a VehiclePositions fix; nothing is interpolated or projected. Stale
+ * Every running train's position — for the map / "radar". Every entry is a
+ * VehiclePositions entity passed through; WE interpolate nothing, but NAP itself
+ * computes these from timetable + delay, hence positionSource 'estimated'. Stale
  * vehicles are not filtered: positionTimestamp says how old each one is.
  *
  * Polling is cheap: ETag + If-None-Match → 304 while neither feed has ticked.

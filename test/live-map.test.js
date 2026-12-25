@@ -199,12 +199,21 @@ test('a missing timestamp from the feed reaches the client as null, not as the f
     assert.strictEqual(screen.position.positionTimestamp, null);
 });
 
+test('every position says it is an estimate, on the map and on the train screen', () => {
+    seedFeeds();
+    const { vehicles } = call(controller.getVehicles).body;
+    assert.deepStrictEqual(vehicles.map(v => v.positionSource), ['estimated', 'estimated']);
+    assert.strictEqual(call(controller.getVehicle, { params: { trainNo: '5614' } }).body.positionSource, 'estimated');
+    // The map fades the train nothing confirms: it has a position but no live delay.
+    assert.strictEqual(vehicles.find(v => v.trainNumber === '5614').hasLiveDelay, false);
+});
+
 test('/train/:no: position carries the new fields; old ones keep their types', () => {
     seedFeeds();
     const b = call(controller.getTrain, { params: { trainNo: '8613' } }).body;
     assert.deepStrictEqual(b.position, {
         lat: 42.0, lon: 25.10, bearing: 90, positionTimestamp: FEED_TS, stopStatus: 'IN_TRANSIT_TO',
-        stoppedAtStationId: null,
+        stoppedAtStationId: null, positionSource: 'estimated',
     });
     assert.strictEqual(typeof b.trainNumber, 'string');
     assert.strictEqual(typeof b.delayMinutes, 'number');
